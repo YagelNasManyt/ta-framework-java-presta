@@ -1,0 +1,252 @@
+---
+globs: src/main/java/com/presta/pages/*.java,src/main/java/com/presta/components/*.java
+description: Page Object Model patterns and best practices
+---
+
+# Page Object Rules
+
+## Structure Requirements
+
+### All Page Objects Must:
+1. Extend [BasePage](mdc:src/main/java/com/presta/pages/BasePage.java)
+2. Follow the "locators as methods" pattern (Playwright official pattern)
+3. Include logging in action methods
+4. Use `@Step` annotations for Allure reporting
+5. Work within iframe using `frame` from BasePage
+
+## Method Organization
+
+### Locator Methods
+```java
+// ============================================================
+// Locator Methods - Expose elements for interaction/assertion
+// ============================================================
+
+/**
+ * Email input field
+ */
+public Locator emailInput() {
+    return frame.getByRole(AriaRole.TEXTBOX, "Email");
+}
+```
+
+**Rules:**
+- Return `Locator`, never store as field
+- Use descriptive names (e.g., `emailInput()`, `signInButton()`)
+- Add JavaDoc comments
+- Group similar locators together
+- Use `frame.getByRole()`, `frame.getByText()`, etc. for iframe elements
+
+### Action Methods
+```java
+// ============================================================
+// Action Methods - Complex workflows
+// ============================================================
+
+@Step("Enter email: {email}")
+public SignInPage enterEmail(String email) {
+    logger.info("Entering email: {}", email);
+    emailInput().fill(email);
+    logger.info("✓ Email entered");
+    return this;
+}
+```
+
+**Rules:**
+- Add `@Step("description")` annotation
+- Log BEFORE action: `logger.info("Entering email: {}", email)`
+- Log AFTER success: `logger.info("✓ Email entered")`
+- Return `this` for method chaining (fluent API)
+- Keep methods focused (single responsibility)
+
+### Verification Methods
+```java
+// ============================================================
+// Verification Methods - Check page state
+// ============================================================
+
+@Step("Verify user is logged in")
+public boolean isUserLoggedIn() {
+    logger.info("Verifying user is logged in");
+    boolean isLoggedIn = signOutLink().isVisible();
+    if (isLoggedIn) {
+        logger.info("✓ User is logged in");
+    }
+    return isLoggedIn;
+}
+```
+
+**Rules:**
+- Return boolean for state checks
+- Add logging for verification attempts
+- Use descriptive method names starting with `is`, `has`, `can`
+
+## Logging Pattern
+
+### Standard Format:
+1. **Before action**: `logger.info("Entering email: {}", email)`
+2. **After success**: `logger.info("✓ Email entered")`
+3. **Use ✓ symbol** for success indicators
+
+### What to Log:
+- User actions (clicks, fills, selects)
+- Navigation events
+- Verification results
+- Form submissions
+
+### What NOT to Log:
+- Locator queries (handled by Playwright)
+- Internal method calls
+- Assertion details (handled by assertions)
+
+## Common Patterns
+
+### Form Input Pattern
+```java
+@Step("Enter first name: {firstName}")
+public RegistrationPage enterFirstName(String firstName) {
+    logger.info("Entering first name: {}", firstName);
+    firstNameInput().fill(firstName);
+    logger.info("✓ First name entered");
+    return this;
+}
+```
+
+### Checkbox/Toggle Pattern
+```java
+@Step("Accept terms and conditions")
+public RegistrationPage acceptTerms() {
+    logger.info("Accepting terms and conditions");
+    if (termsCheckbox().isVisible()) {
+        termsCheckbox().click();
+        logger.info("✓ Terms and conditions accepted");
+    }
+    return this;
+}
+```
+
+### Navigation Pattern
+```java
+@Step("Click 'Create Account' link")
+public RegistrationPage clickCreateAccountLink() {
+    logger.info("Clicking 'Create Account' link");
+    createAccountLink().click();
+    logger.info("✓ Navigated to Registration page");
+    return new RegistrationPage(page);
+}
+```
+
+## Navigation Guidelines
+
+### ⚠️ CRITICAL: Never Navigate by Direct URL
+The PrestaShop demo is a **Single Page Application (SPA)** - direct URL navigation will NOT work correctly.
+
+**DO THIS:**
+```java
+// Navigate by clicking elements
+@Step("Navigate to Sign In page")
+public SignInPage navigateToSignIn() {
+    logger.info("Navigating to Sign In page");
+    header.clickSignIn();
+    logger.info("✓ Navigated to Sign In page");
+    return new SignInPage(page);
+}
+```
+
+**DON'T DO THIS:**
+```java
+// ❌ Direct URL navigation breaks SPA functionality
+page.navigate("https://demo.prestashop.com/#/en/login");
+```
+
+**Why?** SPA applications load once and use JavaScript routing. Direct URLs bypass the application initialization, causing broken functionality, missing state, and unreliable tests.
+
+## Locator Strategy Guidelines
+
+### Prefer Built-in Playwright Locators
+Always use Playwright's built-in locator strategies in this priority order:
+
+1. **Role-based** (BEST) - `getByRole(AriaRole.BUTTON, "Sign in")`
+2. **Label-based** - `getByLabel("Email")`
+3. **Placeholder** - `getByPlaceholder("Enter email")`
+4. **Text content** - `getByText("Create Account")`
+5. **Test ID** - `getByTestId("submit-button")` (if available)
+6. **CSS/XPath** - Last resort only
+
+### ⚠️ AVOID Structure-Dependent Selectors
+Never use selectors that depend on HTML structure hierarchy.
+
+**DON'T DO THIS:**
+```java
+// ❌ Structure-dependent selectors are fragile
+frame.locator("h1 > div > h2")
+frame.locator("div.container > section > form > input:nth-child(3)")
+frame.locator("header nav ul li:first-child a")
+```
+
+**DO THIS:**
+```java
+// ✓ Use semantic locators
+frame.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setLevel(2))
+frame.getByRole(AriaRole.TEXTBOX, new Page.GetByRoleOptions().setName("Email"))
+frame.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Sign in"))
+```
+
+**If built-in strategies don't work, use text-based selectors:**
+```java
+// ✓ Text-based fallback
+frame.getByText("Sign in", new Page.GetByTextOptions().setExact(true))
+frame.locator("text=Create Account")
+frame.locator("button:has-text('Save')")
+```
+
+### Why Avoid Structure-Dependent Selectors?
+- **Fragile**: Break when HTML structure changes
+- **Unmaintainable**: Hard to understand what element is targeted
+- **Unreliable**: Different across environments/versions
+- **Not accessible-friendly**: Don't reflect how users interact with the page
+
+## Anti-Patterns to Avoid
+
+❌ **Storing locators as fields**
+```java
+// DON'T DO THIS
+private Locator emailInput = frame.getByRole(...);
+```
+
+❌ **No logging**
+```java
+// DON'T DO THIS
+@Step("Enter email: {email}")
+public void enterEmail(String email) {
+    emailInput().fill(email);  // Missing logging
+}
+```
+
+❌ **Logging in tests instead of page objects**
+```java
+// DON'T DO THIS - logging belongs in page objects
+@Test
+public void test() {
+    logger.info("Entering email");  // ❌
+    page.enterEmail("test@test.com");
+}
+```
+
+❌ **Direct URL navigation in SPA**
+```java
+// DON'T DO THIS - SPA requires click navigation
+page.navigate(ConfigManager.getBaseUrl() + "/checkout");
+```
+
+❌ **Structure-dependent CSS selectors**
+```java
+// DON'T DO THIS - breaks when structure changes
+frame.locator("div > div > div > button")
+frame.locator("form > input:nth-child(2)")
+```
+
+## Reference Examples
+- [HomePage.java](mdc:src/main/java/com/presta/pages/HomePage.java)
+- [SignInPage.java](mdc:src/main/java/com/presta/pages/SignInPage.java)
+- [RegistrationPage.java](mdc:src/main/java/com/presta/pages/RegistrationPage.java)

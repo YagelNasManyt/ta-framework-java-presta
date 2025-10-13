@@ -1,0 +1,128 @@
+plugins {
+    id 'java'
+    id 'io.qameta.allure' version '2.11.2'
+}
+
+group 'com.presta'
+version '1.0-SNAPSHOT'
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+// AspectJ configuration for @Step and @Attachment annotations
+// Reference: https://allurereport.org/docs/junit5/#configure-aspectj
+def aspectJVersion = '1.9.21'
+
+configurations {
+    agent {
+        canBeResolved = true
+        canBeConsumed = true
+    }
+}
+
+// Fix for VerifyError with Allure annotations
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs += ['-parameters', '-g']
+    options.fork = true
+}
+
+dependencies {
+    // Playwright
+    implementation 'com.microsoft.playwright:playwright:1.55.0'
+    
+    // JUnit 5
+    implementation 'org.junit.jupiter:junit-jupiter-api:5.10.0'
+    testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.10.0'
+    testImplementation 'org.junit.jupiter:junit-jupiter-params:5.10.0'
+    
+    // Allure
+    implementation 'io.qameta.allure:allure-junit5:2.24.0'
+    
+    // AspectJ weaver for @Step and @Attachment support
+    agent "org.aspectj:aspectjweaver:${aspectJVersion}"
+    
+    // Logging
+    implementation 'org.slf4j:slf4j-api:2.0.9'
+    implementation 'ch.qos.logback:logback-classic:1.4.11'
+    
+    // JSON handling
+    implementation 'com.google.code.gson:gson:2.10.1'
+    
+    // Apache Commons
+    implementation 'org.apache.commons:commons-lang3:3.13.0'
+    
+    // Faker for test data generation
+    implementation 'net.datafaker:datafaker:2.0.2'
+    
+    // Owner for configuration management
+    implementation 'org.aeonbits.owner:owner:1.0.12'
+}
+
+test {
+    useJUnitPlatform()
+    
+    // Configure AspectJ javaagent for @Step and @Attachment annotations
+    // Reference: https://allurereport.org/docs/junit5/#configure-aspectj
+    jvmArgs = ["-javaagent:${configurations.agent.singleFile}"]
+    
+    systemProperties = System.properties as Map<String, ?>
+    
+    testLogging {
+        events "passed", "skipped", "failed"
+        exceptionFormat "full"
+    }
+}
+
+allure {
+    version = '2.24.0'
+    adapter {
+        frameworks {
+            junit5 {
+                adapterVersion = '2.24.0'
+            }
+        }
+    }
+}
+
+tasks.register('installPlaywright', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.microsoft.playwright.CLI'
+    args = ['install']
+}
+
+// Task to generate environment.properties for Allure report
+// Reference: https://allurereport.org/docs/junit5/#environment-information
+tasks.register('generateAllureEnvironment') {
+    dependsOn test
+    
+    doLast {
+        def env = System.getProperty('env', 'local')
+        def configFileName = "config-${env}.properties"
+        def sourceFile = file("src/main/resources/${configFileName}")
+        def targetFile = file('build/allure-results/environment.properties')
+        
+        // Fallback to config-local.properties if specified file doesn't exist
+        if (!sourceFile.exists()) {
+            logger.warn("${configFileName} not found, using config-local.properties")
+            sourceFile = file('src/main/resources/config-local.properties')
+        }
+        
+        if (sourceFile.exists()) {
+            targetFile.parentFile.mkdirs()
+            targetFile.text = sourceFile.text
+            logger.lifecycle("✓ Copied ${configFileName} to build/allure-results/environment.properties")
+        } else {
+            logger.error("Could not find config file: ${configFileName}")
+        }
+    }
+}
+
+// Auto-generate environment info after tests
+test.finalizedBy generateAllureEnvironment
+

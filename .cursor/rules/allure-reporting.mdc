@@ -1,0 +1,225 @@
+---
+description: Allure reporting annotations and best practices
+---
+
+# Allure Reporting Rules
+
+## Required Annotations for Tests
+
+### Test Class Level
+```java
+@Epic("Epic Name")              // High-level feature grouping
+@Feature("Feature Name")         // Specific feature
+@Story("Story Name")            // User story
+@Link(name = "PSDT-XX", url = "https://app.qase.io/case/PSDT-XX")
+public class MyTest extends BaseTest {
+    // Tests...
+}
+```
+
+### Test Method Level
+```java
+@Test
+@DisplayName("PSDT-XX: Clear test description")
+@Description("Detailed multi-line description of the test")
+@Severity(SeverityLevel.CRITICAL)  // BLOCKER, CRITICAL, NORMAL, MINOR, TRIVIAL
+@Tag("smoke")
+@Tag("regression")
+@Tag("feature-name")
+@Tag("PSDT-XX")
+public void testMethod() {
+    // Test implementation
+}
+```
+
+## @Step Annotation
+
+### Use in Page Objects (NOT Tests)
+```java
+@Step("Enter email: {email}")
+public SignInPage enterEmail(String email) {
+    logger.info("Entering email: {}", email);
+    emailInput().fill(email);
+    logger.info("✓ Email entered");
+    return this;
+}
+```
+
+**Rules:**
+- Add `@Step` to ALL action methods in page objects
+- Use descriptive step names
+- Include parameters in step name: `{parameterName}`
+- Steps appear as collapsible sections in Allure report
+
+### Step Nesting
+Steps automatically nest based on call hierarchy:
+```
+Navigate to Home Page
+├─ Click Sign In link
+│  └─ Verify Sign In page loaded
+└─ Complete Registration
+   ├─ Enter first name: John
+   ├─ Enter last name: Smith
+   └─ Click Save button
+```
+
+## Severity Levels
+
+| Level | When to Use |
+|-------|-------------|
+| BLOCKER | Test blocks entire feature/release |
+| CRITICAL | Core functionality, must pass |
+| NORMAL | Important but not critical |
+| MINOR | Nice to have features |
+| TRIVIAL | Cosmetic issues |
+
+## Test Organization Hierarchy
+
+### Behavior-Based (Recommended)
+```java
+@Epic("Web Interface")
+@Feature("Authentication")
+@Story("User Registration")
+```
+
+Creates hierarchy:
+```
+Web Interface
+└─ Authentication
+   └─ User Registration
+      └─ PSDT-12: Successful registration
+```
+
+### Package-Based (Automatic)
+Based on package structure:
+```
+com.presta.tests
+└─ AuthenticationTests
+   └─ RegistrationTests
+```
+
+## Links and References
+
+### TMS Link (Test Management System)
+```java
+@TmsLink("PSDT-12")
+// or
+@Link(name = "PSDT-12", url = "https://app.qase.io/case/PSDT-12")
+```
+
+### Issue Tracker
+```java
+@Issue("BUG-123")
+@Link(name = "BUG-123", url = "https://jira.example.com/BUG-123")
+```
+
+### External Documentation
+```java
+@Link(name = "Requirements", url = "https://example.com/requirements")
+```
+
+## Attachments
+
+### Screenshots (Automatic)
+- Handled by [AllureListener](mdc:src/main/java/com/presta/listeners/AllureListener.java)
+- Automatically captures screenshot on test failure
+- Configured via `screenshot.on.failure` property
+
+### Manual Attachments (if needed)
+```java
+import io.qameta.allure.Allure;
+
+// Text content
+Allure.addAttachment("Request Body", "application/json", jsonString, ".json");
+
+// From file
+try (InputStream is = Files.newInputStream(Paths.get("/path/file.txt"))) {
+    Allure.attachment("Log File", is);
+}
+```
+
+## Environment Information
+
+### Automatic Generation
+- The Gradle task `generateAllureEnvironment` runs after tests
+- Copies the config file used (config-local or config-prod) to `environment.properties`
+- Displays in Allure report's main page "Environment" widget
+
+### What's Included
+Based on which config file was used:
+- base.url
+- browser
+- headless
+- timeout
+- record.video
+- screenshot.on.failure
+
+## Generating Reports
+
+### Generate HTML Report
+```bash
+./gradlew allureReport
+# Report: build/reports/allure-report/allureReport/index.html
+```
+
+### Serve Report (with live server)
+```bash
+./gradlew allureServe
+# Opens browser automatically at http://localhost:port
+```
+
+### Clean Old Results
+```bash
+./gradlew clean
+```
+
+## Categories (Test Status)
+
+Categories are defined in `allure-categories.json` (if present):
+- Product defects
+- Test defects
+- Warnings
+- Flaky tests
+
+## Best Practices
+
+### ✅ DO:
+- Use `@Step` in all page object methods
+- Add descriptive `@DisplayName` to tests
+- Include test case ID in links: `@Link(name = "PSDT-12", ...)`
+- Use appropriate severity levels
+- Tag tests for filtering: `@Tag("smoke")`
+- Document expected behavior in `@Description`
+
+### ❌ DON'T:
+- Don't add `@Step` to test methods (only page objects)
+- Don't use vague step descriptions: "Do action" ❌
+- Don't forget to update severity if test importance changes
+- Don't skip Epic/Feature/Story organization
+- Don't create manual attachments unless necessary
+
+## Report Structure
+
+### Main Dashboard Shows:
+- Test statistics (passed, failed, broken, skipped)
+- Severity distribution
+- Feature/Story breakdown
+- Timeline
+- Environment info
+
+### Test Details Include:
+- Steps with timing
+- Parameters
+- Attachments (screenshots, logs)
+- Stack traces (if failed)
+- Links to TMS/Issues
+- Categories
+
+## Reference Files
+- [AllureListener.java](mdc:src/main/java/com/presta/listeners/AllureListener.java) - Screenshot capture
+- [BaseTest.java](mdc:src/test/java/com/presta/base/BaseTest.java) - Test setup with listener
+- [build.gradle](mdc:build.gradle) - Allure configuration
+- [allure.properties](mdc:src/main/resources/allure.properties) - Allure settings
+
+## Example Test with Full Annotations
+See [PSDT12_SuccessfulRegistrationTest.java](mdc:src/test/java/com/presta/tests/PSDT12_SuccessfulRegistrationTest.java) for a complete example.

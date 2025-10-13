@@ -1,0 +1,232 @@
+---
+globs: src/test/java/com/presta/tests/*.java
+description: Test writing patterns and best practices
+---
+
+# Test Writing Rules
+
+## Test Structure
+
+### Required Annotations
+```java
+@Epic("Authentication")           // High-level feature group
+@Feature("User Registration")     // Specific feature
+@Story("Registration Flow")       // User story
+@Link(name = "PSDT-12", url = "https://app.qase.io/case/PSDT-12")
+public class TestClass extends BaseTest {
+    
+    @Test
+    @DisplayName("PSDT-12: Clear descriptive test name")
+    @Description("Detailed test description")
+    @Severity(SeverityLevel.CRITICAL)  // BLOCKER, CRITICAL, NORMAL, MINOR, TRIVIAL
+    @Tag("smoke")
+    @Tag("auth")
+    public void testMethod() {
+        // Test implementation
+    }
+}
+```
+
+## Test Writing Rules
+
+### 1. Extend BaseTest
+All test classes MUST extend [BaseTest](mdc:src/test/java/com/presta/base/BaseTest.java):
+```java
+public class MyTest extends BaseTest {
+    // Test has access to: page, logger
+}
+```
+
+### 2. NO Logging in Tests
+**Tests should be clean and focused on test logic only.**
+
+❌ **DON'T DO THIS:**
+```java
+@Test
+public void test() {
+    logger.info("Navigating to home page");  // ❌
+    homePage.navigateToHome(baseUrl);
+    logger.info("✓ Navigated");  // ❌
+}
+```
+
+✅ **DO THIS:**
+```java
+@Test
+public void test() {
+    // Logging is in page object methods
+    homePage.navigateToHome(baseUrl);
+    assertThat(homePage.logo()).isVisible();
+}
+```
+
+### 3. Use Page Objects for ALL Interactions
+Never interact with `page` directly in tests.
+
+❌ **DON'T DO THIS:**
+```java
+@Test
+public void test() {
+    page.locator("#email").fill("test@test.com");  // ❌
+}
+```
+
+✅ **DO THIS:**
+```java
+@Test
+public void test() {
+    SignInPage signInPage = new SignInPage(page);
+    signInPage.enterEmail("test@test.com");
+}
+```
+
+### 4. Use Playwright Assertions
+```java
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import java.util.regex.Pattern;
+
+// Page URL
+assertThat(page).hasURL(Pattern.compile(".*example.*"));
+
+// Element visibility
+assertThat(homePage.logo()).isVisible();
+
+// Text content
+assertThat(signInPage.heading()).hasText("Log in");
+
+// Input values
+assertThat(signInPage.emailInput()).hasValue("test@test.com");
+
+// Checkbox state
+assertThat(registrationPage.termsCheckbox()).isChecked();
+
+// Negative assertions
+assertThat(passwordInput).not().isEmpty();
+```
+
+### 5. Test Data Generation
+Use [TestDataGenerator](mdc:src/main/java/com/presta/utils/TestDataGenerator.java):
+```java
+String email = TestDataGenerator.generateUniqueEmail();
+String password = TestDataGenerator.generateTestPassword();
+String firstName = TestDataGenerator.generateFirstName();
+```
+
+### 6. Configuration Access
+Use [ConfigManager](mdc:src/main/java/com/presta/config/ConfigManager.java):
+```java
+String baseUrl = ConfigManager.getBaseUrl();
+```
+
+## Test Organization Pattern
+
+```java
+@Test
+public void testSuccessfulFlow() {
+    // 1. Setup / Generate test data
+    String email = TestDataGenerator.generateUniqueEmail();
+    String password = TestDataGenerator.generateTestPassword();
+    
+    // 2. Navigate to starting point
+    HomePage homePage = new HomePage(page);
+    homePage.navigateToHome(baseUrl);
+    assertThat(homePage.logo()).isVisible();
+    
+    // 3. Perform actions using page objects
+    SignInPage signInPage = homePage.clickSignInLink();
+    assertThat(signInPage.heading()).hasText("Log in");
+    
+    RegistrationPage registrationPage = signInPage.clickCreateAccountLink();
+    
+    // 4. Fill forms
+    registrationPage.enterEmail(email);
+    registrationPage.enterPassword(password);
+    registrationPage.acceptTerms();
+    registrationPage.clickSave();
+    
+    // 5. Verify results
+    page.waitForLoadState();
+    assertThat(page).hasURL(Pattern.compile(".*home.*"));
+}
+```
+
+## Fluent API / Method Chaining
+Page objects support method chaining:
+```java
+registrationPage
+    .selectSocialTitle("Mr")
+    .enterFirstName("John")
+    .enterLastName("Smith")
+    .enterEmail(email)
+    .enterPassword(password)
+    .acceptTerms()
+    .acceptPrivacy()
+    .clickSave();
+```
+
+## Waiting Strategies
+
+### Wait for Navigation
+```java
+page.waitForLoadState();
+page.waitForTimeout(2000);  // Last resort, prefer explicit waits
+```
+
+### Playwright Auto-Waiting
+Playwright automatically waits for:
+- Element to be visible
+- Element to be enabled
+- Element to be stable
+**Avoid explicit waits unless necessary.**
+
+## Test Naming Conventions
+
+### Test Method Names
+- Use descriptive names: `testSuccessfulRegistrationWithMinimalFields()`
+- Prefix with `test`: `testInvalidEmailShowsError()`
+- Use camelCase
+
+### Display Names
+- Use clear business language
+- Include test case ID: `@DisplayName("PSDT-12: Successful registration")`
+
+## Tags Strategy
+```java
+@Tag("smoke")       // Critical path tests
+@Tag("regression")  // Full regression suite
+@Tag("auth")        // Feature area
+@Tag("PSDT-12")     // Test case ID
+```
+
+## Common Patterns
+
+### Navigation Pattern
+```java
+HomePage homePage = new HomePage(page);
+homePage.navigateToHome(baseUrl);
+assertThat(homePage.logo()).isVisible();
+
+SignInPage signInPage = homePage.clickSignInLink();
+assertThat(signInPage.heading()).hasText("Log in");
+```
+
+### Form Fill Pattern
+```java
+registrationPage.enterEmail(email);
+assertThat(registrationPage.emailInput()).hasValue(email);
+
+registrationPage.enterPassword(password);
+assertThat(registrationPage.passwordInput()).not().isEmpty();
+```
+
+### Verification Pattern
+```java
+HomePage homePageAfterLogin = new HomePage(page);
+assertThat(homePageAfterLogin.signOutLink()).isVisible();
+assertThat(homePageAfterLogin.userNameLink(firstName, lastName)).isVisible();
+```
+
+## Reference Examples
+- [PSDT12_SuccessfulRegistrationTest.java](mdc:src/test/java/com/presta/tests/PSDT12_SuccessfulRegistrationTest.java)
+- [PSDT11_RegistrationFormTest.java](mdc:src/test/java/com/presta/tests/PSDT11_RegistrationFormTest.java)
+- [SampleTest.java](mdc:src/test/java/com/presta/tests/SampleTest.java)

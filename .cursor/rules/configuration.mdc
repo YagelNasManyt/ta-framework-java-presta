@@ -1,0 +1,141 @@
+---
+description: Configuration management with Owner library
+---
+
+# Configuration Management Rules
+
+## Overview
+This framework uses the **Owner library** for zero-boilerplate, type-safe configuration management.
+
+## Configuration Files
+- [config-local.properties](mdc:src/main/resources/config-local.properties) - Local development (default)
+- [config-prod.properties](mdc:src/main/resources/config-prod.properties) - Production/CI environment
+
+## Configuration Priority (Highest to Lowest)
+1. **Environment-specific file** via `-Denv=prod`
+2. **System properties** via `-Dproperty=value`
+3. **config-local.properties** (default fallback)
+
+## Usage in Code
+
+### Get Configuration Values
+```java
+import com.presta.config.ConfigManager;
+
+// Static methods
+String url = ConfigManager.getBaseUrl();
+String browser = ConfigManager.getBrowser();
+boolean headless = ConfigManager.isHeadless();
+int timeout = ConfigManager.getTimeout();
+
+// Or get config object directly
+AppConfig config = ConfigManager.get();
+```
+
+### Running Tests with Different Configs
+
+```bash
+# Default (config-local.properties)
+./gradlew test
+
+# Production environment
+./gradlew test -Denv=prod
+
+# Override individual property
+./gradlew test -Dheadless=false
+
+# Environment + override
+./gradlew test -Denv=prod -Dbrowser=firefox -Dheadless=false
+```
+
+## Adding New Configuration Properties
+
+### 1. Add to Properties Files
+Add to BOTH files:
+- `src/main/resources/config-local.properties`
+- `src/main/resources/config-prod.properties`
+
+```properties
+# Example
+my.new.property=value
+```
+
+### 2. Add to AppConfig Interface
+Edit [AppConfig.java](mdc:src/main/java/com/presta/config/AppConfig.java):
+
+```java
+@Config.Key("my.new.property")
+@Config.DefaultValue("default-value")
+String myNewProperty();
+```
+
+### 3. Add Convenience Method to ConfigManager
+Edit [ConfigManager.java](mdc:src/main/java/com/presta/config/ConfigManager.java):
+
+```java
+public static String getMyNewProperty() {
+    return CONFIG.myNewProperty();
+}
+```
+
+### 4. Document in CONFIG_USAGE.md
+Update [CONFIG_USAGE.md](mdc:CONFIG_USAGE.md) with the new property.
+
+## Available Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| base.url | String | - | Application URL |
+| browser | String | chromium | Browser type (chromium, firefox, webkit) |
+| headless | boolean | true | Run browser headless |
+| timeout | int | 30000 | Page timeout in milliseconds |
+| record.video | boolean | false | Record test videos |
+| screenshot.on.failure | boolean | true | Screenshot on test failure |
+
+## Type Conversion
+Owner automatically converts:
+- `String` - Direct value
+- `boolean` - "true"/"false" → true/false
+- `int` - "30000" → 30000
+- Custom types via converters (if needed)
+
+## Environment Information for Allure
+After tests run, the Gradle task `generateAllureEnvironment` automatically:
+1. Detects which config file was used (based on `-Denv` parameter)
+2. Copies it to `build/allure-results/environment.properties`
+3. Allure displays it in the report's "Environment" widget
+
+## Best Practices
+
+### ✅ DO:
+- Use `ConfigManager.getProperty()` to access config
+- Define properties in both local and prod files
+- Use descriptive property names with dots: `my.feature.enabled`
+- Document new properties in CONFIG_USAGE.md
+
+### ❌ DON'T:
+- Don't hard-code URLs or environment values in tests
+- Don't access properties files directly
+- Don't create additional ConfigManager instances
+- Don't forget to add default values in AppConfig
+
+## Troubleshooting
+
+### Config not loading?
+Check logs for:
+```
+INFO com.presta.config.ConfigManager - Environment 'prod' detected
+INFO com.presta.config.ConfigManager - Successfully loaded properties
+```
+
+### Wrong values?
+Remember the priority:
+1. System properties ALWAYS win
+2. Then environment-specific file
+3. Then default config-local.properties
+
+## Reference Files
+- [AppConfig.java](mdc:src/main/java/com/presta/config/AppConfig.java) - Configuration interface
+- [ConfigManager.java](mdc:src/main/java/com/presta/config/ConfigManager.java) - Configuration accessor
+- [CONFIG_USAGE.md](mdc:CONFIG_USAGE.md) - Detailed documentation
+- [build.gradle](mdc:build.gradle) - Gradle configuration
