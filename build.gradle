@@ -93,7 +93,7 @@ allure {
 tasks.register('installPlaywright', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'com.microsoft.playwright.CLI'
-    args = ['install']
+    args = ['install', '--with-deps']
 }
 
 // Task to generate environment.properties for Allure report
