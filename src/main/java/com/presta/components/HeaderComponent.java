@@ -16,6 +16,14 @@ import io.qameta.allure.Step;
  */
 public class HeaderComponent extends BaseComponent {
     
+    // ============================================================
+    // Selector Constants
+    // ============================================================
+    private static final String SIGN_IN_LINK_TEXT = " Sign in";
+    private static final String SIGN_OUT_LINK_TEXT = " Sign out";
+    private static final String LOGO_SELECTOR = "img[alt='PrestaShop']";
+    private static final String SEARCH_PLACEHOLDER = "Search our catalog";
+    
     public HeaderComponent(Page page) {
         super(page);
     }
@@ -28,21 +36,21 @@ public class HeaderComponent extends BaseComponent {
      * Sign in link in the header
      */
     public Locator signInLink() {
-        return frame.getByRole(AriaRole.LINK, " Sign in").first();
+        return frame.getByRole(AriaRole.LINK, SIGN_IN_LINK_TEXT).first();
     }
     
     /**
      * Logo image
      */
     public Locator logo() {
-        return frame.locator("img[alt='PrestaShop']");
+        return frame.locator(LOGO_SELECTOR);
     }
     
     /**
      * Search input field
      */
     public Locator searchInput() {
-        return frame.getByPlaceholder("Search our catalog");
+        return frame.getByPlaceholder(SEARCH_PLACEHOLDER);
     }
     
     /**
@@ -50,7 +58,7 @@ public class HeaderComponent extends BaseComponent {
      * Note: May have multiple instances (mobile/desktop), use .first()
      */
     public Locator signOutLink() {
-        return frame.getByRole(AriaRole.LINK, " Sign out").first();
+        return frame.getByRole(AriaRole.LINK, SIGN_OUT_LINK_TEXT).first();
     }
     
     /**
@@ -129,6 +137,27 @@ public class HeaderComponent extends BaseComponent {
             logger.info("User name '{} {}' is not visible in header", firstName, lastName);
         }
         return isDisplayed;
+    }
+    
+    /**
+     * Category link in the top navigation
+     * @param categoryName Name of the category (e.g., "Art", "Clothes", "Accessories")
+     */
+    public Locator categoryLink(String categoryName) {
+        return frame.getByRole(AriaRole.LINK, categoryName);
+    }
+    
+    /**
+     * Click on a category link in the top navigation
+     * @param categoryName Name of the category to navigate to
+     * @return CategoryPage instance
+     */
+    @Step("Click '{categoryName}' category link in header")
+    public com.presta.pages.CategoryPage clickCategoryLink(String categoryName) {
+        logger.info("Clicking category link: {}", categoryName);
+        categoryLink(categoryName).click();
+        logger.info("✓ Navigated to {} category page", categoryName);
+        return new com.presta.pages.CategoryPage(page);
     }
 }
 
